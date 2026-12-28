@@ -27,7 +27,7 @@ optdepends=(
 )
 install=winmiddle.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('2615bd4c808fc66ff5ab883fb9b6c7b7a6883fb8320ce54c9cca3f205e1175bf')
+sha256sums=('1b96d0e062fd0144556d1393b2616457d9f4ddc92e75e2065e098723b210910a')
 
 build() {
   cd "$srcdir/winmiddle-$pkgver"

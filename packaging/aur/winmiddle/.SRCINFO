@@ -1,6 +1,6 @@
 pkgbase = winmiddle
 	pkgdesc = Windows-faithful middle-click autoscroll for Linux (Plasma/Wayland)
-	pkgver = 0.2.2
+	pkgver = 0.3.0
 	pkgrel = 1
 	url = https://github.com/eslachance/winmiddle
 	install = winmiddle.install
@@ -19,7 +19,7 @@ pkgbase = winmiddle
 	optdepends = kwin: focus/cursor helper script + cursor-hiding effect (recommended on Plasma)
 	optdepends = python-gobject: AT-SPI scrollable-under-cursor probing
 	optdepends = at-spi2-core: accessibility bus for scroll probing
-	source = winmiddle-0.2.2.tar.gz::https://github.com/eslachance/winmiddle/archive/refs/tags/v0.2.2.tar.gz
-	sha256sums = 2615bd4c808fc66ff5ab883fb9b6c7b7a6883fb8320ce54c9cca3f205e1175bf
+	source = winmiddle-0.3.0.tar.gz::https://github.com/eslachance/winmiddle/archive/refs/tags/v0.3.0.tar.gz
+	sha256sums = 1b96d0e062fd0144556d1393b2616457d9f4ddc92e75e2065e098723b210910a
 
 pkgname = winmiddle
