@@ -8,9 +8,32 @@ Primary target: **KDE Plasma (Wayland) on Arch-based distros** (Arch, CachyOS, E
 
 ## Install
 
-### Arch: build the package straight from GitHub (recommended while the AUR is down)
+### Arch: AUR (recommended)
 
-The AUR is currently unavailable, so `paru`/`yay` can't fetch the packages. The same PKGBUILDs live in this repo; download one and let `makepkg` build and install it — no clone needed:
+```bash
+# Release package
+paru -S winmiddle
+# or: yay -S winmiddle
+
+# Tracking git main
+paru -S winmiddle-git
+```
+
+That installs both the daemon (`winmiddle`) and the settings GUI (`winmiddle-ui`, also in the app launcher as **winmiddle**).
+
+Then finish session setup once:
+
+```bash
+winmiddle --setup
+# or open the GUI and use Setup there:
+winmiddle-ui
+```
+
+Log out and back in once (KWin only reapplies primary-selection on session start).
+
+### Arch: build the package straight from GitHub
+
+If the AUR is unreachable, the same PKGBUILDs live in this repo. Download one and let `makepkg` build and install it — no clone needed:
 
 ```bash
 mkdir -p /tmp/winmiddle-pkg && cd /tmp/winmiddle-pkg
@@ -30,32 +53,7 @@ curl -fL --remote-name-all \
 makepkg -si
 ```
 
-These produce the exact packages the AUR ships (`winmiddle` / `winmiddle-git`), so once the AUR is back, `paru -S winmiddle` (or `winmiddle-git`) takes over updates seamlessly. Until then, rerun the commands above to update.
-
-That installs both the daemon (`winmiddle`) and the settings GUI (`winmiddle-ui`, also in the app launcher as **winmiddle**).
-
-Then finish session setup once:
-
-```bash
-winmiddle --setup
-# or open the GUI and use Setup there:
-winmiddle-ui
-```
-
-Log out and back in once (KWin only reapplies primary-selection on session start).
-
-### AUR
-
-When the AUR is reachable:
-
-```bash
-# Release package
-paru -S winmiddle
-# or: yay -S winmiddle
-
-# Tracking git main
-paru -S winmiddle-git
-```
+These produce the exact packages the AUR ships (`winmiddle` / `winmiddle-git`), so `paru -S winmiddle` (or `winmiddle-git`) can take over updates later.
 
 ### From source (any distro, user-local)
 
