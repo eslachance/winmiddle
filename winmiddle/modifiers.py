@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 
 from evdev import InputDevice, ecodes, list_devices
 
+from winmiddle.devices import NodeIdentity, nodeIdentity
+
 log = logging.getLogger("winmiddle.modifiers")
 
 _MODIFIER_CODES = (
@@ -53,6 +55,9 @@ class ModifierTracker:
 
     devices: list[InputDevice] = field(default_factory=list)
     _down: set[int] = field(default_factory=set)
+    # Nodes already found not to be keyboards. Reopening them on every rescan
+    # stalls the input thread (closing an otherwise unused node is slow).
+    _ignored: dict[str, NodeIdentity] = field(default_factory=dict)
 
     @classmethod
     def open(cls) -> ModifierTracker:
@@ -64,16 +69,28 @@ class ModifierTracker:
     def rescan(self) -> None:
         """Open keyboards we are not watching yet (hotplug / mode switch)."""
         known = {device.path for device in self.devices}
-        for path in list_devices():
+        paths = list_devices()
+        for path in self._ignored.keys() - set(paths):
+            del self._ignored[path]
+        for path in paths:
             if path in known:
+                continue
+            identity = nodeIdentity(path)
+            if identity is None or self._ignored.get(path) == identity:
                 continue
             try:
                 device = InputDevice(path)
             except OSError:
                 continue
-            keys = device.capabilities().get(ecodes.EV_KEY, [])
+            try:
+                keys = device.capabilities().get(ecodes.EV_KEY, [])
+            except OSError:
+                device.close()
+                continue
             # Keyboards have KEY_A; also accept devices that only expose modifiers.
             if ecodes.KEY_A not in keys and ecodes.KEY_LEFTCTRL not in keys:
+                device.close()
+                self._ignored[path] = identity
                 continue
             if not os.access(path, os.R_OK):
                 device.close()

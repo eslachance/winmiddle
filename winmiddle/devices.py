@@ -269,38 +269,84 @@ class PointerInfo:
     product: int
 
 
-def probePointerInfos() -> list[PointerInfo]:
-    """List middle-button pointers without retaining open fds."""
+# (inode, device number, ctime) of an event node.
+NodeIdentity = tuple[int, int, int]
+
+
+def nodeIdentity(path: str) -> NodeIdentity | None:
+    """Identify an event node without opening it; None if it is gone.
+
+    Event numbers are reused after a hotplug, so the path alone cannot tell
+    whether a node is still the device we looked at earlier.
+    """
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_ino, st.st_rdev, st.st_ctime_ns
+
+
+def _probePointerInfo(path: str) -> PointerInfo | None:
+    """Open one node; None if it is not a middle-button pointer. Raises OSError."""
+    device = InputDevice(path)
+    try:
+        if device.name == VIRTUAL_MOUSE_NAME:
+            return None
+        caps = device.capabilities()
+        keys = caps.get(ecodes.EV_KEY, [])
+        rels = caps.get(ecodes.EV_REL, [])
+        if ecodes.BTN_MIDDLE not in keys:
+            return None
+        if ecodes.REL_X not in rels or ecodes.REL_Y not in rels:
+            return None
+        info = device.info
+        return PointerInfo(
+            path=path,
+            name=device.name,
+            vendor=info.vendor,
+            product=info.product,
+        )
+    finally:
+        try:
+            device.close()
+        except Exception:
+            pass
+
+
+ProbeCache = dict[str, tuple[NodeIdentity, PointerInfo | None]]
+
+
+def probePointerInfos(cache: ProbeCache | None = None) -> list[PointerInfo]:
+    """List middle-button pointers without retaining open fds.
+
+    Closing an event node nobody else has open blocks for 5-15ms in the kernel.
+    Periodic callers on the input thread must pass a cache so only nodes that
+    appeared since the last call are opened; otherwise the mouse visibly hitches.
+    """
+    if cache is None:
+        cache = {}
+    paths = list_devices()
+    for path in cache.keys() - set(paths):
+        del cache[path]
+
     found: list[PointerInfo] = []
-    for path in list_devices():
-        try:
-            device = InputDevice(path)
-        except OSError:
+    for path in paths:
+        identity = nodeIdentity(path)
+        if identity is None:
             continue
-        try:
-            if device.name == VIRTUAL_MOUSE_NAME:
-                continue
-            caps = device.capabilities()
-            keys = caps.get(ecodes.EV_KEY, [])
-            rels = caps.get(ecodes.EV_REL, [])
-            if ecodes.BTN_MIDDLE not in keys:
-                continue
-            if ecodes.REL_X not in rels or ecodes.REL_Y not in rels:
-                continue
-            info = device.info
-            found.append(
-                PointerInfo(
-                    path=path,
-                    name=device.name,
-                    vendor=info.vendor,
-                    product=info.product,
-                )
-            )
-        finally:
+        cached = cache.get(path)
+        if cached is not None and cached[0] == identity:
+            info = cached[1]
+        else:
             try:
-                device.close()
-            except Exception:
-                pass
+                info = _probePointerInfo(path)
+            except OSError:
+                # Not cached: retry on the next scan.
+                cache.pop(path, None)
+                continue
+            cache[path] = (identity, info)
+        if info is not None:
+            found.append(info)
     return found
 
 
@@ -396,6 +442,7 @@ class PointerBank:
         self.byPath: dict[str, PointerDevice] = {}
         self.preferredNames: set[str] = set()
         self._nextRescan = 0.0
+        self._probeCache: ProbeCache = {}
 
     def __len__(self) -> int:
         return len(self.byPath)
@@ -419,7 +466,7 @@ class PointerBank:
 
     def sync(self) -> tuple[list[PointerDevice], list[str]]:
         """Open new matching pointers, drop removed ones. Returns (added, removedPaths)."""
-        probed = probePointerInfos()
+        probed = probePointerInfos(self._probeCache)
         self._rememberNames(probed)
         wanted = filterPointerInfos(
             probed,

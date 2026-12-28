@@ -5,6 +5,8 @@ from __future__ import annotations
 import threading
 from unittest.mock import MagicMock, patch
 
+from evdev import ecodes
+
 from winmiddle.devices import (
     DeviceLostError,
     PointerBank,
@@ -13,6 +15,7 @@ from winmiddle.devices import (
     closePointerDevice,
     filterPointerInfos,
     iterDeviceEventsWithExtras,
+    probePointerInfos,
     waitForPointerDevice,
 )
 
@@ -164,3 +167,75 @@ def testPointerBankDropsLostAndAddsNew() -> None:
     openMock.assert_not_called()
     assert removed == ["/dev/input/event1"]
     assert set(bank.byPath) == {"/dev/input/event2"}
+
+
+def _fakeInputDevice(path: str, *, mouse: bool) -> MagicMock:
+    caps = (
+        {
+            ecodes.EV_KEY: [ecodes.BTN_MIDDLE],
+            ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y],
+        }
+        if mouse
+        else {ecodes.EV_KEY: [ecodes.KEY_POWER]}
+    )
+    device = MagicMock()
+    device.name = f"fake {path}"
+    device.capabilities.return_value = caps
+    return device
+
+
+def testProbeOpensOnlyNewNodes() -> None:
+    cache: dict = {}
+    nodes = {"event1": (1, 1, 1), "event2": (2, 2, 2)}
+    mice = {"event1"}
+    opened: list[str] = []
+
+    def openFake(path: str) -> MagicMock:
+        opened.append(path)
+        return _fakeInputDevice(path, mouse=path in mice)
+
+    def scan() -> list[str]:
+        opened.clear()
+        return [info.path for info in probePointerInfos(cache)]
+
+    with (
+        patch("winmiddle.devices.list_devices", side_effect=lambda: list(nodes)),
+        patch("winmiddle.devices.nodeIdentity", side_effect=nodes.get),
+        patch("winmiddle.devices.InputDevice", side_effect=openFake),
+    ):
+        assert scan() == ["event1"]
+        assert opened == ["event1", "event2"]
+
+        # Unchanged: nothing is opened, the mouse is still reported.
+        assert scan() == ["event1"]
+        assert opened == []
+
+        # Hotplug: only the new node is opened.
+        nodes["event3"] = (3, 3, 3)
+        mice.add("event3")
+        assert scan() == ["event1", "event3"]
+        assert opened == ["event3"]
+
+        # Same path, different device: probed again.
+        nodes["event2"] = (4, 2, 9)
+        mice.add("event2")
+        assert scan() == ["event1", "event2", "event3"]
+        assert opened == ["event2"]
+
+        # Unplugged: no longer reported or remembered.
+        del nodes["event1"]
+        assert scan() == ["event2", "event3"]
+        assert opened == []
+        assert "event1" not in cache
+
+
+def testProbeRetriesNodeThatFailedToOpen() -> None:
+    cache: dict = {}
+    good = _fakeInputDevice("event1", mouse=True)
+    with (
+        patch("winmiddle.devices.list_devices", return_value=["event1"]),
+        patch("winmiddle.devices.nodeIdentity", return_value=(1, 1, 1)),
+        patch("winmiddle.devices.InputDevice", side_effect=[OSError(13, "denied"), good]),
+    ):
+        assert probePointerInfos(cache) == []
+        assert [info.path for info in probePointerInfos(cache)] == ["event1"]
